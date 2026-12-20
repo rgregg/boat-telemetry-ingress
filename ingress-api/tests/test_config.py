@@ -26,3 +26,13 @@ def test_load_settings_missing_required_raises(monkeypatch):
     monkeypatch.setenv("INFLUXDB_ORG", "org")
     with pytest.raises(RuntimeError, match="INFLUXDB_URL"):
         load_settings()
+
+def test_query_timeout_default_and_override(monkeypatch):
+    from app.config import load_settings
+    monkeypatch.setenv("INFLUXDB_URL", "http://x:8086")
+    monkeypatch.setenv("INFLUXDB_TOKEN", "t")
+    monkeypatch.setenv("INFLUXDB_ORG", "o")
+    monkeypatch.delenv("INFLUXDB_QUERY_TIMEOUT", raising=False)
+    assert load_settings().influx_query_timeout == 20.0
+    monkeypatch.setenv("INFLUXDB_QUERY_TIMEOUT", "45")
+    assert load_settings().influx_query_timeout == 45.0
