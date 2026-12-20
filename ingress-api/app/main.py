@@ -1,4 +1,5 @@
 import gzip
+import logging
 import httpx
 from fastapi import FastAPI, Request, Header, HTTPException, Depends
 from fastapi.concurrency import run_in_threadpool
@@ -7,10 +8,13 @@ from app.registry import load_registry, Source
 from app.influx import InfluxClient
 from app.lp import inject_tags_into_lp
 
+log = logging.getLogger(__name__)
+
 def create_app(influx: InfluxClient | None = None) -> FastAPI:
     settings = load_settings()
     registry = load_registry(settings.sources_file)
-    influx = influx or InfluxClient(settings.influx_url, settings.influx_token, settings.influx_org)
+    influx = influx or InfluxClient(settings.influx_url, settings.influx_token, settings.influx_org,
+                                   query_timeout=settings.influx_query_timeout)
     app = FastAPI(title="boat-telemetry-ingress")
 
     def auth(authorization: str | None = Header(default=None)) -> Source:
@@ -56,7 +60,8 @@ def create_app(influx: InfluxClient | None = None) -> FastAPI:
     def highwater(src: Source = Depends(auth)):
         try:
             hw = influx.highwater(src.bucket)
-        except Exception:
+        except Exception as exc:
+            log.warning("highwater query failed for bucket %s: %r", src.bucket, exc)
             raise HTTPException(status_code=502, detail="influxdb query failed")
         return {"highwater": hw.isoformat() if hw else None}
 

@@ -57,3 +57,13 @@ def test_ingest_influxdb_5xx_returns_502(client, fake_influx):
     fake_influx.raise_status = 503
     r = client.post("/v1/ingest", content=b"cpu f=1 1", headers=H)
     assert r.status_code == 502
+
+def test_highwater_query_failure_returns_502_and_logs(client, fake_influx, caplog):
+    import httpx
+    def boom(bucket):
+        raise httpx.ReadTimeout("timed out")
+    fake_influx.highwater = boom
+    with caplog.at_level("WARNING"):
+        r = client.get("/v1/highwater", headers=H)
+    assert r.status_code == 502
+    assert "bucket_a" in caplog.text and "ReadTimeout" in caplog.text
